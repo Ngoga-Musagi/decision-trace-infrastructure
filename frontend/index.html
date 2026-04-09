@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Decision Trace Infrastructure</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #232733;
+      --border: #2e3345;
+      --text: #e1e4ed;
+      --text-dim: #8b90a0;
+      --accent: #6c8cff;
+      --accent-dim: #4a6ad4;
+      --green: #34d399;
+      --red: #f87171;
+      --orange: #fbbf24;
+      --purple: #a78bfa;
+      --radius: 8px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* Layout */
+    .app { display: flex; height: 100vh; }
+
+    .sidebar {
+      width: 240px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .sidebar-header {
+      padding: 20px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-header h1 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.5px;
+    }
+
+    .sidebar-header p {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 4px;
+    }
+
+    .nav { padding: 8px; flex: 1; }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text-dim);
+      transition: all 0.15s;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+    }
+
+    .nav-item:hover { background: var(--surface2); color: var(--text); }
+    .nav-item.active { background: var(--accent-dim); color: #fff; }
+    .nav-item .icon { font-size: 16px; width: 20px; text-align: center; }
+
+    .main { flex: 1; overflow-y: auto; }
+
+    .main-header {
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .main-header h2 { font-size: 18px; font-weight: 600; }
+    .main-header p { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+    .content { padding: 24px 32px; }
+
+    /* Stats row */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .stat-card .label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-card .value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .stat-card .sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+    /* Table */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      background: var(--surface2);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-dim);
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(108, 140, 255, 0.04); }
+    tr { cursor: pointer; }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-approved { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+    .badge-rejected { background: rgba(248, 113, 113, 0.15); color: var(--red); }
+    .badge-validated { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+    .badge-overturned { background: rgba(248, 113, 113, 0.15); color: var(--red); }
+    .badge-mixed { background: rgba(251, 191, 36, 0.15); color: var(--orange); }
+    .badge-pending { background: rgba(139, 144, 160, 0.15); color: var(--text-dim); }
+    .badge-high { background: rgba(248, 113, 113, 0.1); color: var(--red); }
+    .badge-medium { background: rgba(251, 191, 36, 0.1); color: var(--orange); }
+    .badge-very_high { background: rgba(248, 113, 113, 0.2); color: var(--red); }
+
+    /* Modal / Detail panel */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 100;
+      justify-content: center;
+      align-items: start;
+      padding: 40px;
+      overflow-y: auto;
+    }
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 800px;
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      background: var(--surface);
+      z-index: 1;
+    }
+
+    .modal-header h3 { font-size: 15px; }
+
+    .modal-close {
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      font-size: 20px;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 4px;
+    }
+    .modal-close:hover { background: var(--surface2); color: var(--text); }
+
+    .modal-body { padding: 20px; }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .detail-section {
+      background: var(--surface2);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+
+    .detail-section.full { grid-column: 1 / -1; }
+    .detail-section h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--accent); margin-bottom: 8px; }
+    .detail-row { display: flex; justify-content: space-between; padding: 3px 0; font-size: 12px; }
+    .detail-row .key { color: var(--text-dim); }
+    .detail-row .val { font-weight: 500; text-align: right; max-width: 60%; word-break: break-all; }
+
+    /* Forms */
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; font-weight: 500; }
+
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 60px; }
+
+    .btn {
+      padding: 8px 20px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s;
+    }
+
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-dim); }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--text-dim); }
+    .btn-ghost:hover { border-color: var(--text-dim); color: var(--text); }
+
+    .btn-row { display: flex; gap: 8px; margin-top: 16px; }
+
+    /* Chain visualization */
+    .chain-node {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: monospace;
+    }
+
+    .chain-arrow { color: var(--accent); font-size: 18px; margin: 0 4px; }
+
+    .chain-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 8px;
+      padding: 8px;
+      background: var(--surface2);
+      border-radius: var(--radius);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      z-index: 200;
+      animation: slideUp 0.3s;
+    }
+    .toast-success { background: rgba(52, 211, 153, 0.9); color: #000; }
+    .toast-error { background: rgba(248, 113, 113, 0.9); color: #000; }
+
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--text-dim);
+    }
+    .empty-state .icon { font-size: 36px; margin-bottom: 12px; }
+
+    /* JSON viewer */
+    pre.json {
+      background: var(--bg);
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      overflow-x: auto;
+      max-height: 300px;
+      overflow-y: auto;
+      line-height: 1.6;
+    }
+
+    .confidence-bar {
+      width: 60px;
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 3px;
+      display: inline-block;
+      vertical-align: middle;
+      margin-left: 6px;
+    }
+    .confidence-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: var(--accent);
+    }
+
+    /* Page sections that are hidden/shown */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    .precedent-tag {
+      display: inline-block;
+      padding: 1px 6px;
+      background: rgba(167, 139, 250, 0.15);
+      color: var(--purple);
+      border-radius: 4px;
+      font-size: 11px;
+      font-family: monospace;
+      margin: 1px;
+    }
+
+    .search-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .search-bar input { max-width: 300px; }
+    .search-bar select { max-width: 160px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h1>DECISION TRACE</h1>
+        <p>Infrastructure v1.1</p>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active" data-page="dashboard">
+          <span class="icon">&#9632;</span> Dashboard
+        </button>
+        <button class="nav-item" data-page="traces">
+          <span class="icon">&#9776;</span> All Traces
+        </button>
+        <button class="nav-item" data-page="context">
+          <span class="icon">&#8644;</span> Query Context
+        </button>
+        <button class="nav-item" data-page="capture">
+          <span class="icon">&#10010;</span> Capture Decision
+        </button>
+        <button class="nav-item" data-page="outcomes">
+          <span class="icon">&#10004;</span> Record Outcome
+        </button>
+        <button class="nav-item" data-page="precedents">
+          <span class="icon">&#8634;</span> Precedent Chains
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+
+      <!-- ============ DASHBOARD ============ -->
+      <div class="page active" id="page-dashboard">
+        <div class="main-header">
+          <h2>Dashboard</h2>
+          <p>Overview of the decision trace store</p>
+        </div>
+        <div class="content">
+          <div class="stats-row" id="dashboard-stats"></div>
+          <h3 style="font-size:14px; margin-bottom:12px; color:var(--text-dim)">Recent Decisions</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th><th>Decision</th><th>Credit Score</th><th>Risk</th>
+                  <th>Confidence</th><th>Time</th>
+                </tr>
+              </thead>
+              <tbody id="dashboard-recent"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ ALL TRACES ============ -->
+      <div class="page" id="page-traces">
+        <div class="main-header">
+          <h2>All Decision Traces</h2>
+          <p>Browse and inspect every trace in the append-only store</p>
+        </div>
+        <div class="content">
+          <div class="search-bar">
+            <input type="text" id="trace-search" placeholder="Search by ID, actor, entity...">
+            <select id="trace-filter-decision">
+              <option value="">All decisions</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Decision ID</th><th>Type</th><th>Decision</th><th>Actor</th>
+                  <th>Entity</th><th>Score</th><th>Risk</th><th>Conf.</th><th>Precedents</th>
+                </tr>
+              </thead>
+              <tbody id="traces-table"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ QUERY CONTEXT ============ -->
+      <div class="page" id="page-context">
+        <div class="main-header">
+          <h2>Query Decision Context</h2>
+          <p>Find relevant past decisions before making a new one</p>
+        </div>
+        <div class="content">
+          <div style="max-width:600px">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Decision Type</label>
+                <select id="ctx-type">
+                  <option value="loan_approval">Loan Approval</option>
+                  <option value="deal_discount">Deal Discount</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Your Role</label>
+                <select id="ctx-role">
+                  <option value="senior_credit_analyst">Senior Credit Analyst</option>
+                  <option value="analyst">Analyst</option>
+                  <option value="risk_committee">Risk Committee</option>
+                  <option value="compliance">Compliance</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Policy ID</label>
+                <input id="ctx-policy" value="credit_policy">
+              </div>
+              <div class="form-group">
+                <label>Policy Version</label>
+                <input id="ctx-version" value="v2.1">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Credit Score (signal)</label>
+                <input id="ctx-credit" type="number" value="588">
+              </div>
+              <div class="form-group">
+                <label>Risk Band (signal)</label>
+                <select id="ctx-risk">
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="very_high">Very High</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Min Credit Score (hard constraint)</label>
+              <input id="ctx-hard-score" type="number" value="600">
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" onclick="queryContext()">Find Similar Decisions</button>
+            </div>
+          </div>
+          <div id="context-results" style="margin-top:24px"></div>
+        </div>
+      </div>
+
+      <!-- ============ CAPTURE DECISION ============ -->
+      <div class="page" id="page-capture">
+        <div class="main-header">
+          <h2>Capture New Decision</h2>
+          <p>Record a decision trace at the moment the decision is made</p>
+        </div>
+        <div class="content">
+          <div style="max-width:640px">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Decision Type</label>
+                <select id="cap-type">
+                  <option value="loan_approval">Loan Approval</option>
+                  <option value="deal_discount">Deal Discount</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Decision</label>
+                <select id="cap-decision">
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Actor ID</label>
+                <input id="cap-actor" value="credit_officer_17">
+              </div>
+              <div class="form-group">
+                <label>Role</label>
+                <select id="cap-role">
+                  <option value="Senior Credit Analyst">Senior Credit Analyst</option>
+                  <option value="Credit Analyst">Credit Analyst</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Authority Level</label>
+                <select id="cap-auth">
+                  <option value="L3">L3</option>
+                  <option value="L2">L2</option>
+                  <option value="L1">L1</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Entity ID (client)</label>
+                <input id="cap-entity" value="client_900">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Credit Score</label>
+                <input id="cap-credit" type="number" value="610">
+              </div>
+              <div class="form-group">
+                <label>Monthly Income</label>
+                <input id="cap-income" type="number" value="1500">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Risk Band</label>
+                <select id="cap-risk">
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="very_high">Very High</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Loan Amount</label>
+                <input id="cap-amount" type="number" value="25000">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Term (months)</label>
+                <select id="cap-term">
+                  <option value="12">12</option>
+                  <option value="24" selected>24</option>
+                  <option value="36">36</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Precedent Reference (optional)</label>
+                <input id="cap-precedent" placeholder="e.g. loan_approval_015">
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Conditions (comma-separated)</label>
+              <input id="cap-conditions" placeholder="e.g. interest_rate_+3%">
+            </div>
+            <div class="form-group">
+              <label>Rationale (free text, optional)</label>
+              <textarea id="cap-rationale" placeholder="Agent will reconstruct structured rationale if left empty"></textarea>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" onclick="captureDecision()">Capture Decision</button>
+            </div>
+          </div>
+          <div id="capture-result" style="margin-top:24px"></div>
+        </div>
+      </div>
+
+      <!-- ============ RECORD OUTCOME ============ -->
+      <div class="page" id="page-outcomes">
+        <div class="main-header">
+          <h2>Record Outcome</h2>
+          <p>Link a real-world outcome back to a past decision (append-only)</p>
+        </div>
+        <div class="content">
+          <div style="max-width:500px">
+            <div class="form-group">
+              <label>Decision ID</label>
+              <input id="out-id" placeholder="e.g. loan_approval_006">
+            </div>
+            <div class="form-group">
+              <label>Outcome Status</label>
+              <select id="out-status">
+                <option value="loan_repaid_on_time">Loan Repaid On Time</option>
+                <option value="loan_defaulted">Loan Defaulted</option>
+                <option value="loan_partially_repaid">Loan Partially Repaid</option>
+                <option value="deal_renewed">Deal Renewed</option>
+                <option value="deal_churned">Deal Churned</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Months to Resolution</label>
+              <input id="out-months" type="number" value="12">
+            </div>
+            <div class="form-group">
+              <label>Notes (optional)</label>
+              <input id="out-notes" placeholder="Any additional context">
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" onclick="recordOutcome()">Record Outcome</button>
+            </div>
+          </div>
+          <div id="outcome-result" style="margin-top:24px"></div>
+
+          <h3 style="font-size:14px; margin: 32px 0 12px; color:var(--text-dim)">Existing Outcomes</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Trace ID</th><th>Parent Decision</th><th>Quality</th><th>Status</th><th>Observed</th></tr>
+              </thead>
+              <tbody id="outcomes-table"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ PRECEDENT CHAINS ============ -->
+      <div class="page" id="page-precedents">
+        <div class="main-header">
+          <h2>Precedent Chains</h2>
+          <p>Explore multi-hop precedent references via the Neo4j graph index</p>
+        </div>
+        <div class="content">
+          <div style="max-width:500px">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Decision ID</label>
+                <input id="prec-id" value="loan_approval_021">
+              </div>
+              <div class="form-group">
+                <label>Max Hops</label>
+                <select id="prec-hops">
+                  <option value="2">2</option>
+                  <option value="3" selected>3</option>
+                  <option value="5">5</option>
+                </select>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" onclick="queryPrecedents()">Trace Chain</button>
+            </div>
+          </div>
+          <div id="precedent-results" style="margin-top:24px"></div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Detail Modal -->
+  <div class="modal-overlay" id="detail-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Decision Detail</h3>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+<script>
+const API = 'http://localhost:8000';
+
+// ── Navigation ───────────────────────────────────────────────────────────────
+document.querySelectorAll('.nav-item').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('page-' + btn.dataset.page).classList.add('active');
+
+    if (btn.dataset.page === 'dashboard') loadDashboard();
+    if (btn.dataset.page === 'traces') loadTraces();
+    if (btn.dataset.page === 'outcomes') loadOutcomes();
+  });
+});
+
+// ── Toast ────────────────────────────────────────────────────────────────────
+function toast(msg, type = 'success') {
+  const el = document.createElement('div');
+  el.className = 'toast toast-' + type;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function badge(text, type) {
+  return `<span class="badge badge-${type || text}">${text}</span>`;
+}
+
+function confidenceBar(val) {
+  const pct = Math.round((val || 0) * 100);
+  return `${pct}% <span class="confidence-bar"><span class="confidence-fill" style="width:${pct}%"></span></span>`;
+}
+
+function shortTime(iso) {
+  if (!iso) return '-';
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function shortId(id) {
+  return id && id.length > 22 ? id.slice(0, 22) + '...' : id;
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json', ...opts.headers },
+    ...opts
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || 'Request failed');
+  }
+  return res.json();
+}
+
+// ── Dashboard ────────────────────────────────────────────────────────────────
+async function loadDashboard() {
+  try {
+    const [decisions, stats] = await Promise.all([
+      api('/decisions'),
+      api('/stats/loan_approval')
+    ]);
+
+    const d = decisions.decisions;
+    const approved = d.filter(t => t.decision === 'approved').length;
+    const rejected = d.filter(t => t.decision === 'rejected').length;
+    const withPrecedents = d.filter(t => t.precedent_references && t.precedent_references.length > 0).length;
+
+    document.getElementById('dashboard-stats').innerHTML = `
+      <div class="stat-card">
+        <div class="label">Total Traces</div>
+        <div class="value">${d.length}</div>
+        <div class="sub">In append-only store</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Approved</div>
+        <div class="value" style="color:var(--green)">${approved}</div>
+        <div class="sub">${rejected} rejected</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">With Outcomes</div>
+        <div class="value">${stats.total_with_outcomes}</div>
+        <div class="sub">${stats.validation_rate !== null ? (stats.validation_rate * 100) + '% validated' : 'No data'}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">With Precedents</div>
+        <div class="value" style="color:var(--purple)">${withPrecedents}</div>
+        <div class="sub">Reference prior decisions</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Validated</div>
+        <div class="value" style="color:var(--green)">${stats.counts.validated}</div>
+        <div class="sub">${stats.counts.overturned} overturned, ${stats.counts.mixed} mixed</div>
+      </div>
+    `;
+
+    document.getElementById('dashboard-recent').innerHTML = d.slice(0, 8).map(t => `
+      <tr onclick="showDetail('${t.decision_id}')">
+        <td><code>${shortId(t.decision_id)}</code></td>
+        <td>${badge(t.decision, t.decision)}</td>
+        <td>${t.credit_score || '-'}</td>
+        <td>${t.risk_band ? badge(t.risk_band, t.risk_band) : '-'}</td>
+        <td>${confidenceBar(t.confidence)}</td>
+        <td style="color:var(--text-dim)">${shortTime(t.decision_time)}</td>
+      </tr>
+    `).join('');
+  } catch (e) {
+    toast('Failed to load dashboard: ' + e.message, 'error');
+  }
+}
+
+// ── All Traces ───────────────────────────────────────────────────────────────
+let allTraces = [];
+
+async function loadTraces() {
+  try {
+    const data = await api('/decisions');
+    allTraces = data.decisions;
+    renderTraces(allTraces);
+  } catch (e) {
+    toast('Failed to load traces: ' + e.message, 'error');
+  }
+}
+
+function renderTraces(list) {
+  document.getElementById('traces-table').innerHTML = list.map(t => `
+    <tr onclick="showDetail('${t.decision_id}')">
+      <td><code>${shortId(t.decision_id)}</code></td>
+      <td>${t.decision_type}</td>
+      <td>${badge(t.decision, t.decision)}</td>
+      <td>${t.actor}</td>
+      <td>${t.entity}</td>
+      <td>${t.credit_score || '-'}</td>
+      <td>${t.risk_band ? badge(t.risk_band, t.risk_band) : '-'}</td>
+      <td>${confidenceBar(t.confidence)}</td>
+      <td>${(t.precedent_references || []).map(p => `<span class="precedent-tag">${p}</span>`).join(' ') || '-'}</td>
+    </tr>
+  `).join('');
+}
+
+document.getElementById('trace-search').addEventListener('input', filterTraces);
+document.getElementById('trace-filter-decision').addEventListener('change', filterTraces);
+
+function filterTraces() {
+  const q = document.getElementById('trace-search').value.toLowerCase();
+  const df = document.getElementById('trace-filter-decision').value;
+  let filtered = allTraces;
+  if (q) filtered = filtered.filter(t =>
+    (t.decision_id + t.actor + t.entity).toLowerCase().includes(q)
+  );
+  if (df) filtered = filtered.filter(t => t.decision === df);
+  renderTraces(filtered);
+}
+
+// ── Detail Modal ─────────────────────────────────────────────────────────────
+async function showDetail(id) {
+  try {
+    const trace = await api('/decision/' + id);
+    document.getElementById('modal-title').textContent = trace.decision_id;
+
+    const maker = trace.decision_maker || {};
+    const subject = trace.decision_subject || {};
+    const signals = trace.signals_visible_at_time || {};
+    const constraints = trace.constraints || {};
+    const provenance = trace.trace_provenance || {};
+    const confidence = trace.trace_confidence || {};
+    const capture = trace.capture || {};
+    const commit = trace.commit || {};
+    const ac = trace.access_control || {};
+
+    const factors = (capture.rationale_structured || []).map(f =>
+      `<div class="detail-row"><span class="key">${f.weight}</span><span class="val">${f.factor}</span></div>
+       <div class="detail-row"><span class="key">evidence</span><span class="val" style="font-size:11px">${f.evidence || '-'}</span></div>`
+    ).join('');
+
+    document.getElementById('modal-body').innerHTML = `
+      <div class="detail-grid">
+        <div class="detail-section">
+          <h4>Decision</h4>
+          <div class="detail-row"><span class="key">Type</span><span class="val">${trace.decision_type}</span></div>
+          <div class="detail-row"><span class="key">Outcome</span><span class="val">${badge(commit.decision, commit.decision)}</span></div>
+          <div class="detail-row"><span class="key">Conditions</span><span class="val">${(commit.conditions || []).join(', ') || 'None'}</span></div>
+          <div class="detail-row"><span class="key">Time</span><span class="val">${shortTime(trace.decision_time)}</span></div>
+        </div>
+        <div class="detail-section">
+          <h4>Decision Maker</h4>
+          <div class="detail-row"><span class="key">Actor</span><span class="val">${maker.actor_id}</span></div>
+          <div class="detail-row"><span class="key">Role</span><span class="val">${maker.role}</span></div>
+          <div class="detail-row"><span class="key">Authority</span><span class="val">${maker.authority_level}</span></div>
+          <div class="detail-row"><span class="key">Incentives</span><span class="val">${(maker.incentives || []).join(', ')}</span></div>
+        </div>
+        <div class="detail-section">
+          <h4>Signals at Decision Time</h4>
+          ${Object.entries(signals).map(([k,v]) =>
+            `<div class="detail-row"><span class="key">${k}</span><span class="val">${v}</span></div>`
+          ).join('')}
+        </div>
+        <div class="detail-section">
+          <h4>Constraints</h4>
+          <div class="detail-row"><span class="key">Policy</span><span class="val">${constraints.policy_id} ${constraints.policy_version}</span></div>
+          ${Object.entries(constraints.constraint_type_map || {}).map(([k,v]) =>
+            `<div class="detail-row"><span class="key">${k}</span><span class="val">${badge(v, v === 'hard' ? 'rejected' : v === 'policy' ? 'mixed' : 'pending')}</span></div>`
+          ).join('')}
+        </div>
+        <div class="detail-section">
+          <h4>Provenance</h4>
+          <div class="detail-row"><span class="key">Author Type</span><span class="val">${provenance.author_type}</span></div>
+          <div class="detail-row"><span class="key">Rationale By</span><span class="val">${provenance.rationale_authored_by}</span></div>
+          <div class="detail-row"><span class="key">Capture Latency</span><span class="val">${provenance.capture_latency_seconds}s</span></div>
+        </div>
+        <div class="detail-section">
+          <h4>Confidence</h4>
+          <div class="detail-row"><span class="key">Overall</span><span class="val">${confidenceBar(confidence.overall)}</span></div>
+          <div class="detail-row"><span class="key">Rationale</span><span class="val">${confidenceBar(confidence.rationale_confidence)}</span></div>
+          <div class="detail-row"><span class="key">Epistemic</span><span class="val">${confidence.epistemic_quality}</span></div>
+        </div>
+        <div class="detail-section full">
+          <h4>Structured Rationale (Capture)</h4>
+          <div class="detail-row"><span class="key">Method</span><span class="val">${capture.method}</span></div>
+          ${factors}
+          ${capture.rationale_freetext ? `<div class="detail-row"><span class="key">Free text</span><span class="val">${capture.rationale_freetext}</span></div>` : ''}
+        </div>
+        <div class="detail-section full">
+          <h4>Options Considered</h4>
+          ${(trace.options_considered || []).map(o =>
+            `<div class="detail-row">
+              <span class="key">${o.option}</span>
+              <span class="val">${badge(o.status, o.status === 'chosen' ? 'approved' : 'rejected')}${o.reason ? ' &mdash; ' + o.reason : ''}</span>
+            </div>`
+          ).join('')}
+        </div>
+        ${(trace.precedent_references || []).length > 0 ? `
+        <div class="detail-section full">
+          <h4>Precedent References</h4>
+          ${trace.precedent_references.map(p => `<span class="precedent-tag" style="cursor:pointer" onclick="closeModal(); showDetail('${p}')">${p}</span>`).join(' ')}
+        </div>` : ''}
+        <div class="detail-section full">
+          <h4>Access Control</h4>
+          <div class="detail-row"><span class="key">Visibility</span><span class="val">${ac.visibility}</span></div>
+          <div class="detail-row"><span class="key">Read Roles</span><span class="val">${(ac.read_roles || []).join(', ')}</span></div>
+          <div class="detail-row"><span class="key">Retention</span><span class="val">${ac.retention_policy}</span></div>
+          <div class="detail-row"><span class="key">Jurisdiction</span><span class="val">${ac.jurisdiction}</span></div>
+        </div>
+        <div class="detail-section full">
+          <h4>Raw JSON</h4>
+          <pre class="json">${JSON.stringify(trace, null, 2)}</pre>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('detail-modal').classList.add('open');
+  } catch (e) {
+    toast('Failed to load trace: ' + e.message, 'error');
+  }
+}
+
+function closeModal() {
+  document.getElementById('detail-modal').classList.remove('open');
+}
+
+document.getElementById('detail-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+// ── Query Context ────────────────────────────────────────────────────────────
+async function queryContext() {
+  const payload = {
+    decision_type: document.getElementById('ctx-type').value,
+    policy_id: document.getElementById('ctx-policy').value,
+    policy_version: document.getElementById('ctx-version').value,
+    hard_constraints: {
+      min_credit_score: parseInt(document.getElementById('ctx-hard-score').value)
+    },
+    signals: {
+      credit_score: parseInt(document.getElementById('ctx-credit').value),
+      risk_band: document.getElementById('ctx-risk').value
+    }
+  };
+
+  try {
+    const data = await api('/decision/context', {
+      method: 'POST',
+      headers: { 'X-Role': document.getElementById('ctx-role').value },
+      body: JSON.stringify(payload)
+    });
+
+    if (data.count === 0) {
+      document.getElementById('context-results').innerHTML = `
+        <div class="empty-state"><div class="icon">&#128269;</div>No matching decisions found</div>`;
+      return;
+    }
+
+    document.getElementById('context-results').innerHTML = `
+      <p style="font-size:13px; color:var(--text-dim); margin-bottom:12px">${data.count} similar decisions found</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Decision ID</th><th>Decision</th><th>Credit Score</th><th>Risk</th><th>Confidence</th><th>Time</th></tr>
+          </thead>
+          <tbody>
+            ${data.similar_decisions.map(t => {
+              const sig = t.signals_visible_at_time || {};
+              const conf = t.trace_confidence || {};
+              return `<tr onclick="showDetail('${t.decision_id}')">
+                <td><code>${shortId(t.decision_id)}</code></td>
+                <td>${badge(t.commit?.decision || '-', t.commit?.decision)}</td>
+                <td>${sig.credit_score || '-'}</td>
+                <td>${sig.risk_band ? badge(sig.risk_band, sig.risk_band) : '-'}</td>
+                <td>${confidenceBar(conf.overall)}</td>
+                <td style="color:var(--text-dim)">${shortTime(t.decision_time)}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+    toast(`Found ${data.count} similar decisions`);
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+// ── Capture Decision ─────────────────────────────────────────────────────────
+async function captureDecision() {
+  const precedent = document.getElementById('cap-precedent').value.trim();
+  const conditions = document.getElementById('cap-conditions').value.trim();
+
+  const payload = {
+    decision_type: document.getElementById('cap-type').value,
+    decision_time: new Date().toISOString(),
+    decision_maker: {
+      actor_id: document.getElementById('cap-actor').value,
+      role: document.getElementById('cap-role').value,
+      authority_level: document.getElementById('cap-auth').value,
+      incentives: ["portfolio_quality", "growth"]
+    },
+    decision_subject: {
+      entity_type: "client",
+      entity_id: document.getElementById('cap-entity').value,
+      request: {
+        loan_amount: parseInt(document.getElementById('cap-amount').value),
+        term_months: parseInt(document.getElementById('cap-term').value)
+      }
+    },
+    options_considered: [
+      { option: document.getElementById('cap-decision').value === 'approved' ? 'approve' : 'reject', status: 'chosen' },
+      { option: document.getElementById('cap-decision').value === 'approved' ? 'reject' : 'approve', status: 'discarded', reason: 'not_selected' }
+    ],
+    signals_visible_at_time: {
+      credit_score: parseInt(document.getElementById('cap-credit').value),
+      monthly_income: parseInt(document.getElementById('cap-income').value),
+      risk_band: document.getElementById('cap-risk').value
+    },
+    constraints: {
+      policy_id: "credit_policy",
+      policy_version: "v2.1",
+      constraint_type_map: { min_credit_score: "hard", approval_deadline_hours: "temporal" },
+      min_credit_score: 600,
+      approval_deadline_hours: 4
+    },
+    trace_provenance: {
+      author_type: "human",
+      author_id: document.getElementById('cap-actor').value,
+      rationale_authored_by: "human_freetext",
+      capture_latency_seconds: 30,
+      completeness_flags: {
+        options_considered_exhaustive: true,
+        signals_complete: true,
+        constraints_verified: true
+      }
+    },
+    trace_confidence: {
+      overall: 0.85,
+      rationale_confidence: 0.80,
+      epistemic_quality: "confirmed_at_decision_time"
+    },
+    precedent_references: precedent ? [precedent] : [],
+    commit: {
+      decision: document.getElementById('cap-decision').value,
+      conditions: conditions ? conditions.split(',').map(s => s.trim()) : []
+    },
+    access_control: {
+      visibility: "restricted",
+      read_roles: ["senior_credit_analyst", "risk_committee", "compliance", "analyst"],
+      redact_fields_for: { junior_analyst: ["decision_maker.incentives"] },
+      retention_policy: "7_years",
+      jurisdiction: "RW"
+    }
+  };
+
+  const rationale = document.getElementById('cap-rationale').value.trim();
+  if (rationale) {
+    payload.capture = {
+      method: "human_freetext",
+      rationale_structured: [{ factor: "human_stated", weight: "primary", evidence: rationale }],
+      rationale_freetext: rationale
+    };
+  }
+
+  try {
+    const data = await api('/decision/capture', { method: 'POST', body: JSON.stringify(payload) });
+    document.getElementById('capture-result').innerHTML = `
+      <div class="detail-section" style="max-width:400px">
+        <h4>Captured Successfully</h4>
+        <div class="detail-row"><span class="key">Decision ID</span><span class="val"><code>${data.decision_id}</code></span></div>
+        <div class="detail-row"><span class="key">Status</span><span class="val">${badge('captured', 'approved')}</span></div>
+      </div>`;
+    toast('Decision captured: ' + data.decision_id);
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+// ── Record Outcome ───────────────────────────────────────────────────────────
+async function recordOutcome() {
+  const payload = {
+    decision_id: document.getElementById('out-id').value.trim(),
+    outcome_status: document.getElementById('out-status').value,
+    outcome_details: {
+      months_to_resolution: parseInt(document.getElementById('out-months').value),
+      note: document.getElementById('out-notes').value.trim() || undefined
+    }
+  };
+
+  try {
+    const data = await api('/decision/outcome', { method: 'POST', body: JSON.stringify(payload) });
+    toast('Outcome recorded: ' + data.trace_id);
+    document.getElementById('outcome-result').innerHTML = `
+      <div class="detail-section" style="max-width:400px">
+        <h4>Outcome Recorded</h4>
+        <div class="detail-row"><span class="key">Trace ID</span><span class="val"><code>${data.trace_id}</code></span></div>
+      </div>`;
+    loadOutcomes();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function loadOutcomes() {
+  try {
+    const data = await api('/outcomes');
+    document.getElementById('outcomes-table').innerHTML = data.outcomes.map(o => `
+      <tr>
+        <td><code>${shortId(o.trace_id)}</code></td>
+        <td><code style="cursor:pointer; color:var(--accent)" onclick="showDetail('${o.parent_trace_id}')">${o.parent_trace_id}</code></td>
+        <td>${badge(o.judgment_quality, o.judgment_quality)}</td>
+        <td>${o.outcome?.status || '-'}</td>
+        <td style="color:var(--text-dim)">${shortTime(o.observed_at)}</td>
+      </tr>
+    `).join('');
+  } catch (e) {
+    toast('Failed to load outcomes: ' + e.message, 'error');
+  }
+}
+
+// ── Precedent Chains ─────────────────────────────────────────────────────────
+async function queryPrecedents() {
+  const id = document.getElementById('prec-id').value.trim();
+  const hops = document.getElementById('prec-hops').value;
+
+  try {
+    const data = await api(`/precedent-chain/${id}?max_hops=${hops}`);
+
+    if (!data.chains || data.chains.length === 0) {
+      document.getElementById('precedent-results').innerHTML = `
+        <div class="empty-state"><div class="icon">&#128279;</div>No precedent chain found for ${id}</div>`;
+      return;
+    }
+
+    document.getElementById('precedent-results').innerHTML = `
+      <p style="font-size:13px; color:var(--text-dim); margin-bottom:12px">${data.chains.length} path(s) found from <code>${id}</code></p>
+      ${data.chains.map(c => `
+        <div class="chain-row">
+          ${c.chain.map((node, i) => `
+            ${i > 0 ? '<span class="chain-arrow">&rarr;</span>' : ''}
+            <span class="chain-node" onclick="showDetail('${node}')" style="cursor:pointer">
+              ${node}
+            </span>
+          `).join('')}
+          <span style="margin-left:auto; font-size:11px; color:var(--text-dim)">
+            ${c.hops} hop${c.hops > 1 ? 's' : ''}
+            ${c.ancestor_quality ? ' | ancestor: ' + c.ancestor_quality : ''}
+          </span>
+        </div>
+      `).join('')}
+    `;
+    toast(`Found ${data.chains.length} precedent path(s)`);
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+loadDashboard();
+</script>
+</body>
+</html>
